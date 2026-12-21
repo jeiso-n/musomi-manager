@@ -2,6 +2,7 @@ package com.musomi.desktop.controller.admin;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.musomi.desktop.api.ApiClient;
@@ -31,6 +32,9 @@ public class TeacherAssignmentController {
     private ComboBox<SubjectResponse> subjectComboBox;
 
     @FXML
+    private ComboBox<StreamOption> streamComboBox;
+
+    @FXML
     private Label messageLabel;
 
     @FXML
@@ -50,6 +54,9 @@ public class TeacherAssignmentController {
 
     @FXML
     private TableColumn<Assignment, String> subjectColumn;
+
+    @FXML
+    private TableColumn<Assignment, String> streamColumn;
 
     private final ObservableList<Assignment> assignments =
             FXCollections.observableArrayList();
@@ -90,6 +97,19 @@ public class TeacherAssignmentController {
                 return null;
             }
         });
+        streamComboBox.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(StreamOption stream) {
+                return stream == null ? "" : stream.name();
+            }
+
+            @Override
+            public StreamOption fromString(String value) {
+                return null;
+            }
+        });
+        streamComboBox.setDisable(true);
+        classComboBox.valueProperty().addListener((observable, oldValue, newValue) -> loadStreams(newValue));
 
         teacherColumn.setCellValueFactory(
                 new PropertyValueFactory<>("teacherName")
@@ -102,6 +122,9 @@ public class TeacherAssignmentController {
         subjectColumn.setCellValueFactory(
                 new PropertyValueFactory<>("subjectName")
         );
+        streamColumn.setCellValueFactory(
+                new PropertyValueFactory<>("streamName")
+        );
 
         assignmentsTable.setItems(assignments);
 
@@ -112,7 +135,7 @@ public class TeacherAssignmentController {
         updateAssignmentStatistics();
 
         messageLabel.setText(
-                "Select a teacher, class and subject."
+                "Select a teacher, class, subject and class scope."
         );
 
         loadDropdownData();
@@ -125,9 +148,10 @@ public class TeacherAssignmentController {
         ClassResponse classResponse = classComboBox.getValue();
         SubjectResponse subject = subjectComboBox.getValue();
 
-        if (teacher == null || classResponse == null || subject == null) {
+        StreamOption selectedStream = streamComboBox.getValue();
+        if (teacher == null || classResponse == null || subject == null || selectedStream == null) {
             messageLabel.setText(
-                    "Please select a teacher, class and subject."
+                    "Please select a teacher, class, subject and class scope."
             );
             return;
         }
@@ -143,7 +167,7 @@ public class TeacherAssignmentController {
                 teacher.id(),
                 subject.id(),
                 classResponse.id(),
-                null,
+                selectedStream.id(),
                 classResponse.academicYearId()
         );
 
@@ -191,6 +215,48 @@ public class TeacherAssignmentController {
         teacherComboBox.getSelectionModel().clearSelection();
         classComboBox.getSelectionModel().clearSelection();
         subjectComboBox.getSelectionModel().clearSelection();
+        streamComboBox.getItems().clear();
+        streamComboBox.getSelectionModel().clearSelection();
+        streamComboBox.setDisable(true);
+    }
+
+    private void loadStreams(ClassResponse selectedClass) {
+        streamComboBox.getItems().clear();
+        streamComboBox.getSelectionModel().clearSelection();
+        if (selectedClass == null || selectedClass.id() == null) {
+            streamComboBox.setDisable(true);
+            return;
+        }
+
+        streamComboBox.setDisable(true);
+        TaskRunner.run(
+                () -> apiClient.get("/admin/streams?classId=" + selectedClass.id(), StreamResponse[].class),
+                result -> {
+                    if (classComboBox.getValue() == null
+                            || !Objects.equals(classComboBox.getValue().id(), selectedClass.id())) {
+                        return;
+                    }
+                    List<StreamOption> options = new ArrayList<>();
+                    options.add(new StreamOption(null, "Whole class"));
+                    if (result != null) {
+                        for (StreamResponse stream : result) {
+                            if (stream != null && stream.id() != null && Boolean.TRUE.equals(stream.isActive())) {
+                                options.add(new StreamOption(stream.id(), stream.name()));
+                            }
+                        }
+                    }
+                    streamComboBox.setItems(FXCollections.observableArrayList(options));
+                    streamComboBox.getSelectionModel().selectFirst();
+                    streamComboBox.setDisable(false);
+                },
+                error -> {
+                    if (classComboBox.getValue() != null
+                            && Objects.equals(classComboBox.getValue().id(), selectedClass.id())) {
+                        streamComboBox.setDisable(true);
+                        showApiError(error);
+                    }
+                }
+        );
     }
 
     @FXML
@@ -310,6 +376,7 @@ public class TeacherAssignmentController {
         private final String teacherName;
         private final String className;
         private final String subjectName;
+        private final String streamName;
         private final Integer academicYear;
 
         public Assignment(AssignmentResponse response) {
@@ -317,6 +384,7 @@ public class TeacherAssignmentController {
             this.teacherName = response.teacherName();
             this.className = response.className();
             this.subjectName = response.subjectName();
+            this.streamName = response.streamName() == null ? "Whole class" : response.streamName();
             this.academicYear = response.academicYear();
         }
 
@@ -334,6 +402,10 @@ public class TeacherAssignmentController {
 
         public String getSubjectName() {
             return subjectName;
+        }
+
+        public String getStreamName() {
+            return streamName;
         }
 
         public Integer getAcademicYear() {
@@ -374,11 +446,20 @@ public class TeacherAssignmentController {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
+    private record StreamResponse(Long id, Long classId, String name, Integer capacity, Boolean isActive) {
+    }
+
+    private record StreamOption(Long id, String name) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
     private record AssignmentResponse(
             Long id,
             String teacherName,
             String className,
             String subjectName,
+            Long streamId,
+            String streamName,
             Integer academicYear
     ) {
     }

@@ -105,11 +105,19 @@
                               promptText="Select subject"
                               maxWidth="Infinity"/>
                 </VBox>
+
+                <VBox spacing="7">
+                    <Label text="Class scope" styleClass="form-label"/>
+
+                    <ComboBox fx:id="streamComboBox"
+                              promptText="Select class scope"
+                              maxWidth="Infinity"/>
+                </VBox>
             </HBox>
 
             <HBox alignment="CENTER_LEFT" spacing="12">
                 <Label fx:id="messageLabel"
-                       text="Select a teacher, class and subject."
+                       text="Select a teacher, class, subject and class scope."
                        styleClass="text-muted"
                        wrapText="true"
                        HBox.hgrow="ALWAYS"/>
@@ -167,7 +175,11 @@
 
                     <TableColumn fx:id="subjectColumn"
                                  text="Subject"
-                                 prefWidth="180"/>
+                                 prefWidth="160"/>
+
+                    <TableColumn fx:id="streamColumn"
+                                 text="Class scope"
+                                 prefWidth="150"/>
                 </columns>
             </TableView>
 
