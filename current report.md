@@ -3,28 +3,28 @@
 **Audit date:** 2026-12-21
 **Repository:** `jeiso-n/musomi-manager`
 **Audited branch:** `feature/teacher-offline-mark-entry`
-**Latest audited commit:** `6f3a003 feat(desktop): add Musomi branding and Windows app icon`
-**Scope:** Read-only repository, build and test assessment. No application source files were modified.
+**Baseline audit commit:** `6f3a003 feat(desktop): add Musomi branding and Windows app icon` (follow-up commits are recorded in section 2A and GitHub history).
+**Initial audit scope:** Read-only repository, build and test assessment. No application source files were modified during that audit; subsequent implementation changes are documented in section 2A.
 
 ## 1. Project overview
 
 Musomi Manager is a Java 21 school learning-record system with a Spring Boot REST/backend, a Thymeleaf student web portal, and a JavaFX desktop client for administrators and teachers. The implementation also contains PostgreSQL/Flyway persistence, JWT authentication, role-based endpoints, assessments, marks, PDF reports, and Excel import support.
 
-The repository is substantially developed, but it is not yet a production release. The main verified limitations are:
+The repository is substantially developed, but it is not yet a production release. The current verified limitations are:
 
-- Backend integration tests cannot execute in this environment because Docker is unavailable.
-- The desktop application is compiled and its 61 tests pass, but several teacher workflows still contain seed or local-only data.
+- Docker is unavailable on the connected Windows computer, so PostgreSQL/Testcontainers integration verification remains blocked.
+- The desktop application compiles and its latest clean verification passes 62 tests. The whole-class roster and teacher assignment scope workflows have now been implemented, but their live API/database behavior is not yet verified.
 - There is no attendance implementation.
-- The whole-class teacher roster endpoint is absent.
+- Legacy `AssessmentStore`/`AssessmentRepository` seed and local JSON code remains in the repository but is not referenced by the live assessment/mark controllers; decide separately whether to archive or remove it.
 - The desktop is currently configured for `http://localhost:8080/api/v1`, and no production backend deployment is present in the repository.
-- Offline is not a supported application mode; the teacher branch name/assessment local JSON feature is local persistence, not synchronising offline data.
+- Offline is not a supported application mode; the legacy assessment JSON persistence is not a synchronizing offline workflow.
 
 ## 2. Executive summary
 
 | Area | Current state | Confidence |
 |---|---|---|
-| Backend compile/unit/service tests | Substantial implementation; 158 of 163 tests pass, with 5 Docker/Testcontainers errors | High |
-| Desktop compile/unit tests | 61 tests pass, 0 failures/errors/skipped | High |
+| Backend compile/unit/service tests | Today's targeted service tests: 15/15 pass; full backend clean verify and Docker-backed integration suite remain blocked by unavailable Docker | High for targeted tests; integration unverified |
+| Desktop compile/unit tests | Latest clean verify: 62 tests pass, 0 failures/errors/skipped | High |
 | Backend REST API | Broad endpoint coverage for admin, teacher, student/portal and reports | High |
 | Authentication | JWT desktop/API and form student login implemented | Medium; end-to-end integration not executed |
 | Student management | Implemented in backend and desktop | Medium |
@@ -36,7 +36,31 @@ The repository is substantially developed, but it is not yet a production releas
 
 **Overall estimated implementation completion: 70-80%.**
 
-This estimate reflects a large implemented codebase rather than release readiness. The remaining blockers are end-to-end database verification, missing attendance and whole-class roster support, offline/synchronisation uncertainty, production infrastructure, HTTPS/deployment, and final packaged-client QA.
+This estimate reflects a large implemented codebase rather than release readiness. The remaining blockers are end-to-end database verification, missing attendance, offline/synchronisation uncertainty, production infrastructure, HTTPS/deployment, and final packaged-client QA.
+
+## 2A. Follow-up development update — 2026-12-21
+
+This section supersedes the earlier baseline statements below wherever they describe the whole-class roster, teacher stream assignment UI, student active-state verification, test counts, or current Git history.
+
+### Completed in this session
+
+- Added `GET /api/v1/teacher/classes/{classId}/students` for teachers with an explicit whole-class assignment. The service checks the authenticated school/teacher assignment, and the query returns only active students scoped by school and class.
+- Added whole-class authorization coverage: `TeacherAssignmentServiceTest` now has 12 passing tests, including whole-class access, stream-only denial, different-class denial, and incomplete identity denial.
+- Updated the desktop Class Roster controller to use normal error handling now that the whole-class endpoint exists.
+- Added class-scope selection to the admin Teacher Assignments screen. Administrators can assign a teacher to the whole class or an active stream; current assignments now display the selected scope. The scope must be selected explicitly, preventing an accidental default whole-class assignment.
+- Added a JavaFX FXML contract test for the new stream selector and scope column.
+- Added `StudentServiceTest` coverage for changing status to ACTIVE/INACTIVE and deactivating a student. These are service-level tests, not live database integration tests.
+
+### Latest verification in this session
+
+- Backend targeted service tests: 15 passed, 0 failures, 0 errors (12 teacher-assignment tests and 3 student status tests).
+- Desktop `mvnw.cmd clean verify -B`: BUILD SUCCESS; 62 passed, 0 failures, 0 errors, 0 skipped.
+- Docker remains unavailable on the connected Windows computer. PostgreSQL/Testcontainers integration tests and a full backend `clean verify` remain blocked and have not been re-run in this session.
+- The earlier 158/163 backend result is historical audit evidence only; it is not the result of today's targeted verification.
+
+### Current Git position
+
+Development is continuing on `feature/teacher-offline-mark-entry`, tracking `origin/feature/teacher-offline-mark-entry`. Five implementation/documentation commits have been pushed during this session before this report refresh; the report refresh and FXML contract test are being included in the next milestone commit.
 
 ## 3. Current architecture
 
@@ -139,11 +163,11 @@ Classification values:
 | Authentication/login | 2 | `AuthService`, `AuthApiController`, `JwtTokenProvider`, `JwtAuthenticationFilter`, `LoginController`, `AuthServiceTest` | API/password/JWT path is implemented and unit-tested; Docker-backed integration was not executed. Student form login also uses admission number as provisioned username. |
 | Administrator dashboard | 2 | `DashboardController`, `/api/v1/admin/*` controllers | Desktop loads live API summary counts, but this was not end-to-end verified. |
 | Teacher dashboard | 2 | `DashboardController`, `TeacherClassService`, `/teacher/classes`, `/teacher/assessments` | Live role-specific data loading exists; not end-to-end verified. |
-| Student management | 2 | `AdminStudentApiController`, `StudentService`, `StudentsController`, `AddStudentController`, `EditStudentController` | CRUD, import, provisioning and reset password exist. Student status update and active-state behavior require further end-to-end verification. |
+| Student management | 2 | `AdminStudentApiController`, `StudentService`, `StudentsController`, `AddStudentController`, `EditStudentController`, `StudentServiceTest` | CRUD, import, provisioning and reset password exist. ACTIVE/INACTIVE status and deactivation flags now have service-level regression coverage; live database integration remains unverified. |
 | Teacher management | 2 | `AdminUserApiController`, `UserService`, `UsersController`, `EditUserController` | CRUD, role assignment and password reset exist. Student/teacher account separation is school-scoped. |
-| Class management | 2 | `AdminClassApiController`, `ClassService`, `ClassesController`, `AddClassController`, `EditClassController` | Implemented through backend and desktop. Stream/whole-class behavior is not complete across roster workflows. |
+| Class management | 2 | `AdminClassApiController`, `ClassService`, `ClassesController`, `AddClassController`, `EditClassController`, `TeacherClassApiController` | Implemented through backend and desktop. Whole-class and stream-specific teacher roster routes are now present; live database integration remains unverified. |
 | Subject management | 2 | `AdminSubjectApiController`, `SubjectService`, `SubjectsController`, topic endpoints | Desktop and API CRUD exist for subjects/topics. |
-| Enrollment and assignment | 2 | `Student` current class/stream fields; `AdminAssignmentApiController`; `TeacherAssignmentController`; `TeacherAssignmentService` | Backend assignments exist. Desktop assignment UI does not clearly support selecting a stream, and whole-class roster support is missing. |
+| Enrollment and assignment | 2 | `Student` current class/stream fields; `AdminAssignmentApiController`; `TeacherAssignmentController`; `TeacherAssignmentService`; `AdminStreamApiController` | Backend assignments exist. Admin desktop now supports whole-class or active-stream assignment selection and displays the assigned scope. Live API/database workflow still requires integration verification. |
 | Attendance management | 6 | No attendance entity, migration, controller, service, repository or FXML references found | Not implemented. |
 | Marks/examination management | 2 | `TeacherAssessmentApiController`, `AssessmentService`, `TeacherMarkApiController`, `ScoreService`, `AssessmentsController`, `MarkEntryController` | Draft/published assessments and batch mark entry are implemented. Desktop mark entry and assessment workflows call the backend, but full database integration was not executed. |
 | Reports/analytics | 2 | `ReportApiController`, `ReportService`, `PdfService`, `ReportPreviewController`, `ReportServiceTest` | Individual reports, class summaries and PDF download are implemented. Analytics are limited to reports/performance; no advanced analytics dashboard. |
@@ -151,7 +175,7 @@ Classification values:
 | Student web portal | 2 | `StudentDashboardWebController`, `StudentMarksWebController`, `StudentResultsWebController`, `StudentReportsWebController`, `StudentProfileWebController`, templates | Dashboard, marks, results, reports and profile exist. Login and integration rely on test execution not performed here. |
 | Database persistence | 2 | JPA entities/repositories, 26 migration files, Flyway | Schema and persistence implementation is broad, but Docker-backed migration tests did not run. |
 | API integration | 2 | `ApiClient`, backend controllers | Desktop call paths exist and desktop unit tests pass, but no live backend/database verification was completed. |
-| Desktop application | 2 | JavaFX screens/controllers, 61 passing tests | Compiles and launches through JavaFX architecture, but it has local seed/mock areas and requires an external backend. |
+| Desktop application | 2 | JavaFX screens/controllers, 62 passing tests | Compiles and launches through JavaFX architecture. The teacher roster and admin assignment scope workflows have been updated; legacy unused assessment seed/local-storage classes remain in the repository and require a deliberate cleanup decision. |
 
 ## 7. Backend assessment
 
@@ -250,18 +274,19 @@ The JavaFX application compiles 122 source classes and 11 test source classes. T
 
 ### Loading/error/empty states
 
-Several controllers implement loading placeholders and empty states. `ClassRosterController` explicitly reports whole-class roster endpoint absence. `ReportPreviewController`, `SettingsController`, `AssessmentsController`, `MarkEntryController` and list controllers use TaskRunner background work.
+Several controllers implement loading placeholders and empty states. `ClassRosterController` now calls the whole-class roster endpoint and routes failures through its normal error state. `ReportPreviewController`, `SettingsController`, `AssessmentsController`, `MarkEntryController` and list controllers use TaskRunner background work.
 
 ### Confirmed desktop limitations
 
-- `AssessmentStore.java` contains `ASSESSMENTS`, `CLASS_ROSTERS`, `MOCK_STUDENTS`, static seed marks and local JSON persistence. This is a significant mock/local-only area even though current assessments/marks UI may also use backend APIs.
-- `AssessmentRepository` stores assessment data at `~/.musomi/assessments.json`.
+- `AssessmentStore.java` contains `ASSESSMENTS`, `CLASS_ROSTERS`, `MOCK_STUDENTS`, static seed marks and local JSON persistence. Repository search found no references from the live assessment/mark controllers; treat this as legacy orphaned code pending a separate removal/archival decision.
+- `AssessmentRepository` can store data at `~/.musomi/assessments.json`, but is currently only called by the legacy `AssessmentStore` and its tests.
 - `MarkEntryController` uses live `/teacher/assessments` and mark-grid/batch endpoints.
 - `AssessmentsController` uses live teacher assessment endpoints for create/edit/publish, but `getMyClasses`, `getSubjects`, `getTerms` and topics use admin endpoints permitted for teachers.
 - `TeacherMarkAp.java` is an empty placeholder class; mark communication is instead implemented directly in `MarkEntryController` and `ApiClient`.
 - `GenerateReportController.java` is empty.
-- `TeacherAssignmentController` sends `streamId=null`; stream assignment UI is absent.
-- `ClassRosterController` calls `/teacher/classes/{classId}/students` for whole-class assignments, but backend only implements `/teacher/classes/{classId}/streams/{streamId}/students`.
+- `AssessmentStore.java` and `AssessmentRepository.java` are not referenced by the live assessment/mark controllers; they are legacy, self-contained local seed/persistence code with their own tests. Their removal or archival should be a separate reviewed cleanup, not an assumption that they currently drive the live workflow.
+- `TeacherAssignmentController` now loads active streams for the selected class and sends the selected `streamId`; choosing “Whole class” intentionally sends `null`.
+- `ClassRosterController` calls the whole-class route for null stream IDs; the backend now implements that route with explicit whole-class assignment authorization.
 - Desktop minimum size 1280x720 may not provide a responsive experience on lower-resolution or scaled Windows displays.
 - Mock mode is available via JVM properties and `MockData`, but is not the normal production path.
 
@@ -353,12 +378,12 @@ Actual credentials are not reproduced in this report. The repository contains de
 
 | Check | Result |
 |---|---|
-| Backend `mvnw.cmd clean verify -B` | **Compilation succeeded; build failed during tests** |
-| Backend tests | 163 tests executed: 158 pass, 5 error, 0 failures, 0 skipped |
-| Backend Docker/Testcontainers tests | 5 error because Docker environment unavailable |
-| Desktop `mvnw.cmd clean verify -B` | **BUILD SUCCESS** |
-| Desktop tests | 61 pass, 0 failures, 0 errors, 0 skipped |
-| Desktop compilation | 122 main classes and 11 test classes compiled |
+| Backend `mvnw.cmd clean verify -B` | Not run in this follow-up session because Docker was unavailable; previous audit's 158/163 result is historical only |
+| Backend targeted `StudentServiceTest` + `TeacherAssignmentServiceTest` | 15 pass, 0 failures, 0 errors, 0 skipped |
+| Backend Docker/Testcontainers tests | Still blocked because Docker daemon is unavailable; no new application assertion failures observed in today's targeted tests |
+| Desktop `mvnw.cmd clean verify -B` (latest run) | **BUILD SUCCESS** |
+| Desktop tests (latest run) | 62 pass, 0 failures, 0 errors, 0 skipped |
+| Desktop compilation | 122 main classes and 12 test classes compiled |
 | Desktop warning | Deprecated API usage in `ReportPreviewController`; JDK dynamic agent-loading warning from Mockito |
 | Backend warning | Testcontainers/JUnit Docker environment messages |
 
@@ -447,11 +472,11 @@ Required infrastructure:
 | Severity | Issue | Affected module | Evidence | Prerequisites/dependency | Recommended resolution |
 |---|---|---|---|---|---|
 | High | Docker unavailable in audit environment prevents 5 backend integration tests and migration verification | Backend/tests | Clean Maven run: 5 Docker/Testcontainers errors | Docker Desktop or a configured PostgreSQL/Testcontainers environment | Run integration suite on Docker-capable CI/host and fail CI only on real test failures |
-| High | Whole-class teacher roster unavailable | Desktop/backend | `ClassRosterController` uses `/teacher/classes/{classId}/students`; `TeacherClassApiController` implements only stream-specific route | New backend roster endpoint or streamless assignment query | Implement `GET /teacher/classes/{classId}/students` with assignment and school authorization |
-| High | Desktop assessment store has seed/mock/local persisted data | Desktop | `AssessmentStore` static mock rosters/marks; `AssessmentRepository` stores `~/.musomi/assessments.json` | Define real data source/sync behavior | Remove legacy seed/local assessment workflow or clearly isolate as development-only; make server state authoritative |
+| Resolved in this session | Whole-class teacher roster unavailable | Desktop/backend | Added `GET /teacher/classes/{classId}/students`; whole-class assignment authorization and school-scoped active-student query are covered by service tests | Live PostgreSQL integration remains pending | Run the route against Docker-backed PostgreSQL and verify positive/negative teacher access |
+| Low | Unused legacy desktop assessment seed/local persistence code remains | Desktop | `AssessmentStore` static mock rosters/marks; `AssessmentRepository` stores `~/.musomi/assessments.json`; neither is referenced by live assessment/mark controllers | Confirm no external reflection or extension depends on these classes | Archive or remove the orphaned classes and their isolated tests in a separate reviewed cleanup |
 | High | No attendance feature | Full product | No entity/migration/controller/desktop FXML | School policy/attendance UX | Add schema/API/desktop scope only after completing marks stability |
-| Medium | Student deactivation/active-state behavior requires direct verification | Backend/desktop | `StudentService.updateStudent` and known audit report disagreement over `isActive` | Integration tests and database | Add a direct update/deactivate test covering status and isActive |
-| Medium | Stream assignment UI sends no stream | Desktop/backend | `TeacherAssignmentController` constructs assignment with `streamId=null` | Stream endpoint/forms | Add stream selection or support and test whole-class vs. stream-specific assignments |
+| Partially verified | Student deactivation/active-state behavior | Backend | New `StudentServiceTest` verifies ACTIVE/INACTIVE transitions and deactivation update both status and `isActive` | Live database integration | Keep the service regression tests and verify persistence through PostgreSQL integration tests |
+| Resolved in this session | Stream assignment UI sends no stream | Desktop/backend | Admin UI now fetches `/admin/streams?classId=...`, offers whole-class and active-stream options, and sends the selected stream ID | Desktop clean verification passed; live API test pending | Verify with a running backend and a class containing multiple active streams |
 | Medium | Local development API URL | Desktop packaging | `config.properties` is localhost | Production build/process | Build with real HTTPS API URL; add environment/config override validation |
 | Medium | No release package currently present | Desktop | Clean build removed `target` | JDK 21 packaging script, real backend URL | Rebuild and perform clean-Windows install/runtime validation |
 | Medium | Mock mode can run with no server | Desktop | `ApiClient` delegates to `MockData` when `musomi.mock=true` | Prevent release packaging with mock mode | Remove mock mode from production build or enforce explicit development-only status |
@@ -491,9 +516,9 @@ Required infrastructure:
 **Tasks**
 
 - Restore Docker/Testcontainers and run the five integration classes.
-- Add the whole-class teacher roster endpoint and desktop test coverage.
-- Make assessment/mark state server-authoritative and remove or isolate local mock assessment startup data.
-- Add direct end-to-end tests for user/student deactivation and password provisioning.
+- Run Docker-backed integration tests for the new whole-class roster endpoint and student status transitions.
+- Confirm the live assessment/mark workflows are server-authoritative; separately decide whether to archive/remove the unused legacy `AssessmentStore` and local JSON persistence classes.
+- Add end-to-end tests for student deactivation persistence and password provisioning.
 
 **Acceptance criteria**
 
@@ -505,7 +530,7 @@ Required infrastructure:
 
 **Tasks**
 
-- Implement stream selection in teacher assignments.
+- Verify stream selection in teacher assignments against a live backend and multi-stream class.
 - Complete/deprecate empty desktop classes.
 - Decide and implement attendance scope.
 - Complete missing loading/empty/error polish across desktop screens.
@@ -593,4 +618,4 @@ First restore a Docker/PostgreSQL-capable test environment and run `backend/mvnw
 
 The project has a substantial, coherent implementation, broad REST coverage, a functioning desktop architecture and a mature student web portal. The codebase is close to a pilot-quality core operations system, but it is not yet release-ready.
 
-The critical release gates are Docker-backed integration validation, whole-class roster completion, removal/isolation of desktop mock state, stream assignment completion, production backend infrastructure, real Windows packaged-app testing and a full backup/security/restore review.
+The critical release gates are Docker-backed integration validation, verification of the newly implemented whole-class roster and stream-assignment flows, a deliberate decision on unused legacy assessment seed/local-storage code, production backend infrastructure, real Windows packaged-app testing and a full backup/security/restore review.

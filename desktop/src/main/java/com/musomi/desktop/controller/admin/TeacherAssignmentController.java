@@ -246,7 +246,6 @@ public class TeacherAssignmentController {
                         }
                     }
                     streamComboBox.setItems(FXCollections.observableArrayList(options));
-                    streamComboBox.getSelectionModel().selectFirst();
                     streamComboBox.setDisable(false);
                 },
                 error -> {
