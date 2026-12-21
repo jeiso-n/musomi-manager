@@ -67,6 +67,19 @@ public class TeacherAssignmentService {
                         && (assignment.getStream() == null || streamId.equals(assignment.getStream().getId())));
     }
 
+    /** Checks whether a teacher has an explicit whole-class assignment. */
+    @Transactional(readOnly = true)
+    public boolean isAssignedToWholeClass(Long schoolId, Long teacherId, Long classId) {
+        if (schoolId == null || teacherId == null || classId == null) {
+            return false;
+        }
+        return teacherAssignmentRepository.findBySchoolIdAndTeacherIdOrderByIdAsc(schoolId, teacherId)
+                .stream()
+                .anyMatch(assignment -> assignment.getClassEntity() != null
+                        && classId.equals(assignment.getClassEntity().getId())
+                        && assignment.getStream() == null);
+    }
+
     /** Creates an assignment after validating its parent records and school scope. */
     @Transactional
     public AssignmentResponse createAssignment(Long schoolId, CreateAssignmentRequest request) {

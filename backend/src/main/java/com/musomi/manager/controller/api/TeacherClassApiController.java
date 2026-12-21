@@ -62,6 +62,19 @@ public class TeacherClassApiController {
         return ApiResponse.success(students);
     }
 
+    /** Lists active students in a class for teachers assigned to the whole class. */
+    @GetMapping("/{classId}/students")
+    public ApiResponse<List<StudentResponse>> listWholeClassStudents(@PathVariable Long classId) {
+        if (!teacherAssignmentService.isAssignedToWholeClass(
+                CurrentUser.getSchoolId(), CurrentUser.getUserId(), classId)) {
+            throw new PermissionDeniedException(ErrorCode.NOT_YOUR_CLASS);
+        }
+        List<StudentResponse> students = StudentMapper.toResponseList(
+                studentRepository.findBySchoolIdAndCurrentClassIdAndIsActiveTrue(
+                        CurrentUser.getSchoolId(), classId));
+        return ApiResponse.success(students);
+    }
+
     private ClassStreamResponse toClassStreamResponse(AssignmentResponse assignment) {
         List<AssessmentResponse> assessments = assessmentService.listAssessments(
                         CurrentUser.getSchoolId(), CurrentUser.getUserId(),

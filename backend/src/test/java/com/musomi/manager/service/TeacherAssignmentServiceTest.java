@@ -107,6 +107,42 @@ class TeacherAssignmentServiceTest {
     }
 
     @Test
+    @DisplayName("should allow whole-class roster access for an explicit whole-class assignment")
+    void shouldAllowWholeClassRosterAccessForWholeClassAssignment() {
+        when(teacherAssignmentRepository.findBySchoolIdAndTeacherIdOrderByIdAsc(SCHOOL_ID, 2L))
+                .thenReturn(List.of(assignment()));
+
+        assertThat(teacherAssignmentService.isAssignedToWholeClass(SCHOOL_ID, 2L, 4L)).isTrue();
+    }
+
+    @Test
+    @DisplayName("should deny whole-class roster access for a stream-only assignment")
+    void shouldDenyWholeClassRosterAccessForStreamOnlyAssignment() {
+        TeacherAssignment streamAssignment = assignment();
+        streamAssignment.setStream(Stream.builder().id(9L).name("A").build());
+        when(teacherAssignmentRepository.findBySchoolIdAndTeacherIdOrderByIdAsc(SCHOOL_ID, 2L))
+                .thenReturn(List.of(streamAssignment));
+
+        assertThat(teacherAssignmentService.isAssignedToWholeClass(SCHOOL_ID, 2L, 4L)).isFalse();
+    }
+
+    @Test
+    @DisplayName("should deny whole-class roster access for another class")
+    void shouldDenyWholeClassRosterAccessForAnotherClass() {
+        when(teacherAssignmentRepository.findBySchoolIdAndTeacherIdOrderByIdAsc(SCHOOL_ID, 2L))
+                .thenReturn(List.of(assignment()));
+
+        assertThat(teacherAssignmentService.isAssignedToWholeClass(SCHOOL_ID, 2L, 99L)).isFalse();
+    }
+
+    @Test
+    @DisplayName("should deny whole-class roster access when identity is incomplete")
+    void shouldDenyWholeClassRosterAccessWhenIdentityIsIncomplete() {
+        assertThat(teacherAssignmentService.isAssignedToWholeClass(SCHOOL_ID, null, 4L)).isFalse();
+        verify(teacherAssignmentRepository, never()).findBySchoolIdAndTeacherIdOrderByIdAsc(any(), any());
+    }
+
+    @Test
     @DisplayName("should create assignment when parents exist")
     void shouldCreateAssignmentWhenParentsExist() {
         CreateAssignmentRequest request = new CreateAssignmentRequest(2L, 3L, 4L, null, 5L);

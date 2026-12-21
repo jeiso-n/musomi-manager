@@ -18,6 +18,8 @@ public interface StudentRepository extends JpaRepository<Student, Long> {
 
     List<Student> findByCurrentClassIdAndIsActiveTrue(Long classId);
 
+    List<Student> findBySchoolIdAndCurrentClassIdAndIsActiveTrue(Long schoolId, Long classId);
+
     List<Student> findByCurrentStreamIdAndIsActiveTrue(Long streamId);
 
     boolean existsBySchoolIdAndAdmissionNumber(Long schoolId, String admissionNumber);
