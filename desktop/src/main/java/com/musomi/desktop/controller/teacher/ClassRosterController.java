@@ -214,18 +214,7 @@ public class ClassRosterController {
         TaskRunner.run(
             () -> ApiClient.getInstance().get(path, StudentResponse[].class),
             this::showStudents,
-            error -> {
-                if (streamId == null) {
-                    log.warn("Whole-class roster endpoint {} unavailable for classId={}: {}",
-                            path, classId, error.getMessage());
-                    setStatus("Whole-class roster unavailable",
-                            "This class assignment covers the whole class (no specific stream). "
-                            + "Loading a whole-class roster requires backend support for "
-                            + "GET /api/v1" + path + ".");
-                } else {
-                    showError(error);
-                }
-            }
+            this::showError
         );
     }
 
